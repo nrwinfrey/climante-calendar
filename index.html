@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Haʻikū Climate Calendar</title>
+<meta name="claude:search" content="A personal climate calendar that files home weather-station readings by Hawaiian moon night, two-season year (Kau and Hoʻoilo) and El Niño or La Niña year. Users import a daily summary CSV from their station and compare rainfall, sun, heat and wind across seasons and multi-year cycles. Deep ocean-blue header with a moon dial, bar charts and a monthly table, like a field almanac or tide table.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: field almanac kept by one household, calm and exact
+   IDEA: a tide table / farmer's almanac where each day is filed under moon, season and climate year
+   PICTURE: moon dial + nested rings in the header; season rain bars coloured by ENSO
+   COLOUR and TYPE: deep Pacific blue band, white sheet, ʻōhiʻa red El Niño, rain blue La Niña; Spectral + Source Sans 3
+   LAYOUT: header band with today's place in every cycle, then finding+chart, moon chart, table, data */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a22);--ink:light-dark(#13232b,#e6eef1);--mute:light-dark(#5b6c74,#9fb2ba);--line:light-dark(#dfe6e9,#22363f);--sea:#0d3a4c;--sea2:#14546b;--nino:#c8362f;--nina:#2f78c4;--neu:light-dark(#9aa7ad,#6d7f87);--sun:#e7a614;--card:light-dark(#f5f8f9,#10242e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Spectral,Georgia,serif;line-height:1.08;text-wrap:balance;margin:0 0 .4em}h2{font-size:clamp(24px,3.4vw,34px)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.mute{color:var(--mute)}.small{font-size:14px}
+.fig{position:relative;min-height:320px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+button,select,input{font:inherit;font-size:16px}button,select{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<style>
+.hero{background:var(--sea);color:#eef5f7}.hero .mute{color:#a9c4cd}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(32px,5vw,52px)}
+.dial{display:flex;gap:20px;align-items:center}.dial svg{width:clamp(110px,16vw,150px);height:auto;flex:none}
+.moonname{font-family:Spectral,serif;font-size:clamp(28px,3.6vw,40px);line-height:1.05}
+.rings{display:grid;gap:10px;margin-top:22px}
+.ring{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:12px;align-items:center;font-size:15px}
+.track{height:10px;border-radius:6px;background:#ffffff22;overflow:hidden}.track i{display:block;height:100%;background:var(--sun);border-radius:6px}
+.ring b{white-space:nowrap;font-weight:600}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:600;font-size:14px;color:#fff;white-space:nowrap}
+@media(max-width:760px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band hero"><div class="wrap">
+  <div>
+    <h1>Haʻikū climate calendar</h1>
+    <p class="mute">Every day your station records is filed under its moon night, its season and its climate year, so wet seasons can be compared across El Niño and La Niña instead of one year at a time.</p>
+    <div class="dial"><svg id="moon" viewBox="0 0 120 120" aria-hidden="true"></svg>
+      <div><div class="small mute" id="today"></div><div class="moonname" id="night"></div><div class="small mute" id="nightsub"></div></div></div>
+  </div>
+  <div class="rings" id="rings" aria-label="Where today sits in each cycle"></div>
+</div></header>
+
+<style>.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0}.kpi{background:var(--card);border-radius:10px;padding:12px 14px}.kpi b{display:block;font-size:clamp(22px,3vw,30px);font-family:Spectral,serif;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;margin-top:8px}.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}</style>
+<section class="band"><div class="wrap">
+  <h2 id="finding">Your record starts when you add station data</h2>
+  <p class="mute" id="findsub">A climate year here runs May to April: Kau, the dry season (May–Oct), then Hoʻoilo, the wet season (Nov–Apr). Each one is named for the El Niño or La Niña it lived through.</p>
+  <div class="kpis" id="kpis"></div>
+  <div class="fig" id="seasonfig"><svg id="seasonsvg" role="img" aria-label="Rain per season, coloured by ENSO phase"></svg></div>
+  <div class="legend"><span style="--c:var(--nino)">El Niño</span><span style="--c:var(--nina)">La Niña</span><span style="--c:var(--neu)">Neutral</span><span class="mute">Faded bars are seasons with under 80% of days recorded</span></div>
+</div></section>
+
+<section class="band" style="background:var(--card)"><div class="wrap">
+  <h2>By moon night</h2>
+  <p class="mute">The 30 nights of the Hawaiian month, from Hilo to Muku, averaged over every day you've recorded. Expect noise until you have a few years: one storm can tilt a night.</p>
+  <label class="small">Show <select id="metric">
+    <option value="rain_in">Rain (avg in.)</option><option value="solar_mj_m2">Sun energy (avg MJ/m²)</option>
+    <option value="temp_hi_f">High temp (avg °F)</option><option value="gust_max_mph">Peak gust (avg mph)</option>
+    <option value="humidity_avg">Humidity (avg %)</option></select></label>
+  <div class="fig" style="min-height:280px;margin-top:12px"><svg id="moonsvg" role="img" aria-label="Average by Hawaiian moon night"></svg></div>
+</div></section>
+
+<style>table{width:100%;border-collapse:collapse}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}th{font-weight:600;font-size:14px;color:var(--mute)}</style>
+<section class="band"><div class="wrap">
+  <h2>Month by month</h2>
+  <div class="scroll"><table class="stack"><thead><tr><th>Month</th><th>Season · year</th><th>Rain in.</th><th>Rain days</th><th>Avg high °F</th><th>Avg low °F</th><th>Sun MJ/m²</th><th>Peak gust</th><th>Days</th></tr></thead><tbody id="tbody"><tr><td colspan="9" class="mute">No months yet.</td></tr></tbody></table></div>
+</div></section>
+
+<style>.drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center}.drop.on{border-color:var(--sun)}.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+ol li{margin-bottom:8px}.enso{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.enso label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}.enso select{min-height:36px;padding:0 6px;font-size:14px}</style>
+<section class="band" style="background:var(--card)"><div class="wrap cols">
+  <div>
+    <h2>Station feed</h2>
+    <p id="status" class="mute">Loading your station record…</p>
+    <p class="small mute">This page updates itself. Every night shortly after midnight HST, a scheduled job pulls the previous day from your Ambient Weather station and adds it here. Nothing to do by hand.</p>
+  </div>
+  <div>
+    <h2>Climate year names</h2>
+    <p class="small mute">Pre-filled from NOAA's Oceanic Niño Index for each May–April year. Change any you disagree with; your choices are remembered in this browser.</p>
+    <div class="enso" id="enso"></div>
+  </div>
+</div></section>
+
+<script>{
+const NAMES=["Hilo","Hoaka","Kū Kahi","Kū Lua","Kū Kolu","Kū Pau","ʻOle Kū Kahi","ʻOle Kū Lua","ʻOle Kū Kolu","ʻOle Pau","Huna","Mōhalu","Hua","Akua","Hoku","Māhealani","Kulu","Lāʻau Kū Kahi","Lāʻau Kū Lua","Lāʻau Pau","ʻOle Kū Kahi","ʻOle Kū Lua","ʻOle Pau","Kāloa Kū Kahi","Kāloa Kū Lua","Kāloa Pau","Kāne","Lono","Mauli","Muku"];
+const ENSO0={1997:"El Niño",1998:"La Niña",1999:"La Niña",2000:"La Niña",2001:"Neutral",2002:"El Niño",2003:"Neutral",2004:"El Niño",2005:"La Niña",2006:"El Niño",2007:"La Niña",2008:"La Niña",2009:"El Niño",2010:"La Niña",2011:"La Niña",2012:"Neutral",2013:"Neutral",2014:"El Niño",2015:"El Niño",2016:"La Niña",2017:"La Niña",2018:"El Niño",2019:"Neutral",2020:"La Niña",2021:"La Niña",2022:"La Niña",2023:"El Niño",2024:"La Niña",2025:"La Niña",2026:"El Niño"};
+const STRONG={1997:"very strong",2015:"very strong",2023:"strong",2026:"very strong"};
+const COL={"El Niño":"var(--nino)","La Niña":"var(--nina)","Neutral":"var(--neu)"};
+const SYN=29.530588853,REF=Date.UTC(2000,0,6,18,14);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const $=id=>document.getElementById(id);
+let rows={},ensoOver={},db=null;
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+function parts(d){const[y,m,dd]=d.split("-").map(Number);return{y,m,d:dd}}
+function climYear(d){const p=parts(d);return p.m>=5?p.y:p.y-1}
+function season(d){const m=parts(d).m;return m>=5&&m<=10?"Kau":"Hoʻoilo"}
+function seasonKey(d){const cy=climYear(d);return season(d)==="Kau"?"Kau "+cy:"Hoʻoilo "+cy+"–"+String(cy+1).slice(2)}
+function ensoOf(cy){return ensoOver[cy]||ENSO0[cy]||"Neutral"}
+function moonAge(d){const p=parts(d);const t=Date.UTC(p.y,p.m-1,p.d,28,0);let a=((t-REF)/864e5)%SYN;return a<0?a+SYN:a}
+function night(d){const i=Math.floor(moonAge(d));return i===0?30:Math.min(i,29)}
+function localToday(){const n=new Date(new Date().toLocaleString("en-US",{timeZone:"Pacific/Honolulu"}));return n.getFullYear()+"-"+String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0")}
+const fmt=(v,n=1)=>v==null||isNaN(v)?"–":v.toFixed(n);
+
+function drawMoon(age){const s=$("moon"),f=age/SYN,lit=(1-Math.cos(2*Math.PI*f))/2,r=50,c=60;
+  const k=Math.cos(2*Math.PI*f)*r, wax=f<.5;
+  const sweepOuter=wax?1:0, inner=Math.abs(k), sweepInner=(f<.25||f>.75)?(wax?0:1):(wax?1:0);
+  s.innerHTML=`<circle cx="${c}" cy="${c}" r="${r}" fill="#ffffff18" stroke="#ffffff40"/>`+
+   (lit<.01?"":`<path d="M${c} ${c-r} A${r} ${r} 0 0 ${sweepOuter} ${c} ${c+r} A${inner} ${r} 0 0 ${sweepInner} ${c} ${c-r}Z" fill="#f4ecd0"/>`);}
+
+function header(){const t=localToday(),p=parts(t),n=night(t),cy=climYear(t),e=ensoOf(cy);
+  drawMoon(moonAge(t));
+  $("today").textContent=new Date(p.y,p.m-1,p.d).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+  $("night").textContent=NAMES[n-1];
+  $("nightsub").textContent=`Night ${n} of 30 · reckoned from the astronomical new moon; observed nights can differ by one`;
+  const days=Object.keys(rows).sort(),first=days.length?parts(days[0]).y:p.y;
+  const seasonStart=season(t)==="Kau"?new Date(p.y,4,1):new Date(p.m>=11?p.y:p.y-1,10,1),sd=Math.floor((new Date(p.y,p.m-1,p.d)-seasonStart)/864e5);
+  const golden=p.y%19+1,eight=((p.y-first)%8+8)%8+1;
+  const ring=(label,frac,val)=>`<div class="ring"><span>${label}</span><div class="track"><i style="width:${Math.max(3,frac*100)}%"></i></div><b>${val}</b></div>`;
+  $("rings").innerHTML=
+    ring("Moon",n/30,`night ${n}/30`)+
+    ring(season(t),Math.min(1,sd/183),`day ${sd+1} of ~182`)+
+    `<div class="ring"><span>Climate year</span><span>${cy}–${String(cy+1).slice(2)}</span><span class="pill" style="background:${COL[e]}">${esc(e)}${STRONG[cy]&&e==="El Niño"?" · "+STRONG[cy]:""}</span></div>`+
+    ring("8-year ring",eight/8,`year ${eight} of 8`)+
+    ring("19-year ring",golden/19,`year ${golden} of 19`)+
+    `<p class="small mute" style="margin:6px 0 0">The 8-year ring counts from your first recorded year (8 years ≈ 99 moons ≈ 5 Venus cycles). The 19-year ring is the Metonic cycle, when moon phases return to the same dates.</p>`;}
+
+function seasons(){const g={};for(const d in rows){const k=seasonKey(d);(g[k]??={key:k,cy:climYear(d),kind:season(d),rain:0,n:0}).n++;g[k].rain+=+rows[d].rain_in||0}
+  return Object.values(g).sort((a,b)=>a.cy-b.cy||(a.kind==="Kau"?-1:1))}
+
+function finding(){const ss=seasons(),wet=ss.filter(s=>s.kind!=="Kau"&&s.n>=145),avg=e=>{const x=wet.filter(s=>ensoOf(s.cy)===e);return x.length?x.reduce((a,s)=>a+s.rain,0)/x.length:null};
+  const N=Object.keys(rows).length,a=avg("El Niño"),b=avg("La Niña");
+  if(!N){$("finding").textContent="Your record starts when you add station data";return}
+  if(a!=null&&b!=null){$("finding").textContent=`El Niño wet seasons have averaged ${a.toFixed(1)} in. at your station, against ${b.toFixed(1)} in. in La Niña`;$("findsub").textContent=`From ${wet.length} complete Hoʻoilo seasons. More years will firm this up.`}
+  else{$("finding").textContent=`${N} days on record so far`;$("findsub").textContent="The El Niño vs La Niña comparison appears once you have a complete wet season of each (Nov–Apr, 80% of days recorded). Backfilling older Ambient exports gets you there fastest."}
+  const days=Object.values(rows),tot=k=>days.reduce((a,r)=>a+(+r[k]||0),0),cur=ss[ss.length-1];
+  const k=[["Days recorded",String(N)],["Total rain",tot("rain_in").toFixed(1)+" in."],["Wettest day",(()=>{let m=null;for(const d in rows)if(!m||+rows[d].rain_in>+rows[m].rain_in)m=d;return m?(+rows[m].rain_in).toFixed(2)+" in.":"–"})()],[cur?esc(cur.key)+" so far":"This season",cur?cur.rain.toFixed(1)+" in.":"–"]];
+  $("kpis").innerHTML=k.map(([l,v])=>`<div class="kpi"><span class="small mute">${l}</span><b>${v}</b></div>`).join("");}
+
+function seasonChart(){const s=$("seasonsvg"),ss=seasons(),W=s.clientWidth,H=s.clientHeight,narrow=W<520;
+  if(!ss.length){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".55">Seasons appear here as you add data</text>`;return}
+  const pl=44,pb=narrow?44:56,pt=12,max=Math.max(1,...ss.map(x=>x.rain))*1.1,bw=(W-pl-8)/ss.length,y=v=>pt+(H-pt-pb)*(1-v/max);
+  let out="",step=max>40?10:max>10?5:max>4?1:.5;
+  for(let v=0;v<=max;v+=step)out+=`<line x1="${pl}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`;
+  ss.forEach((x,i)=>{const X=pl+i*bw+bw*.15,w=bw*.7,full=x.n>=145,e=ensoOf(x.cy);
+    out+=`<rect x="${X}" y="${y(x.rain)}" width="${w}" height="${y(0)-y(x.rain)}" rx="3" fill="${COL[e]}" opacity="${full?1:.4}"><title>${esc(x.key)}: ${x.rain.toFixed(1)} in. (${x.n} days, ${esc(e)})</title></rect>`;
+    if(!narrow||ss.length<=8||i%Math.ceil(ss.length/6)===0)out+=`<text x="${X+w/2}" y="${H-pb+16}" text-anchor="middle" font-size="12" fill="var(--mute)">${esc(x.kind==="Kau"?"Kau":"Hoʻoilo")}</text><text x="${X+w/2}" y="${H-pb+31}" text-anchor="middle" font-size="12" fill="var(--mute)">${x.kind==="Kau"?x.cy:x.cy+"–"+String(x.cy+1).slice(2)}</text>`;});
+  out+=`<text x="4" y="${pt+4}" font-size="12" fill="var(--mute)">in.</text>`;s.innerHTML=out;}
+
+function moonChart(){const s=$("moonsvg"),key=$("metric").value,W=s.clientWidth,H=s.clientHeight,sum=Array(31).fill(0),cnt=Array(31).fill(0);
+  for(const d in rows){const v=rows[d][key];if(v===""||v==null||isNaN(+v))continue;const n=night(d);sum[n]+=+v;cnt[n]++}
+  const avg=sum.map((v,i)=>cnt[i]?v/cnt[i]:null).slice(1);
+  if(!avg.some(v=>v!=null)){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".55">Moon nights fill in as you add data</text>`;return}
+  const pl=44,pb=40,pt=10,vals=avg.filter(v=>v!=null),lo=key.startsWith("temp")||key==="humidity_avg"?Math.min(...vals)*.97:0,hi=Math.max(...vals)*1.05||1,bw=(W-pl)/30,y=v=>pt+(H-pt-pb)*(1-(v-lo)/(hi-lo||1)),dec=hi<2?2:1;
+  let out=`<text x="${pl-6}" y="${y(hi)+12}" text-anchor="end" font-size="12" fill="var(--mute)">${hi.toFixed(dec)}</text><text x="${pl-6}" y="${y(lo)}" text-anchor="end" font-size="12" fill="var(--mute)">${lo.toFixed(dec)}</text><line x1="${pl}" x2="${W}" y1="${y(lo)}" y2="${y(lo)}" stroke="var(--line)"/>`;
+  avg.forEach((v,i)=>{if(v==null)return;const full=[15,16].includes(i+1),newm=i+1===30;
+    out+=`<rect x="${pl+i*bw+bw*.15}" y="${y(v)}" width="${bw*.7}" height="${Math.max(0,y(lo)-y(v))}" rx="2" fill="${full?"var(--sun)":newm?"var(--sea2)":key==="rain_in"?"var(--nina)":"var(--sea2)"}" opacity="${full||newm?1:.8}"><title>${esc(NAMES[i])} (night ${i+1}): ${v.toFixed(2)} avg over ${cnt[i+1]} days</title></rect>`;});
+  [[1,"Hilo"],[8,"ʻOle"],[14,"Akua"],[16,"Māhealani"],[23,"ʻOle"],[30,"Muku"]].forEach(([n,l])=>{if(W<520&&[8,23].includes(n))return;out+=`<text x="${pl+(n-.5)*bw}" y="${H-pb+18}" text-anchor="middle" font-size="12" fill="var(--mute)">${l}</text>`});
+  s.innerHTML=out;}
+
+function table(){const m={};for(const d in rows){const k=d.slice(0,7),r=rows[d];const o=m[k]??={k,d,rain:0,rd:0,hi:[],lo:[],sun:0,g:0,n:0};
+  o.n++;o.rain+=+r.rain_in||0;if(+r.rain_in>=.01)o.rd++;if(r.temp_hi_f!=="")o.hi.push(+r.temp_hi_f);if(r.temp_lo_f!=="")o.lo.push(+r.temp_lo_f);o.sun+=+r.solar_mj_m2||0;o.g=Math.max(o.g,+r.gust_max_mph||0)}
+  const list=Object.values(m).sort((a,b)=>b.k.localeCompare(a.k)).slice(0,innerWidth<600?12:36),av=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  if(!list.length)return;
+  $("tbody").innerHTML=list.map(o=>{const p=parts(o.d),cy=climYear(o.d),e=ensoOf(cy);
+    return `<tr><td>${MON[p.m-1]} ${p.y}</td><td><span class="pill" style="background:${COL[e]};font-size:12px">${esc(season(o.d))}</span> ${cy}–${String(cy+1).slice(2)}</td><td>${o.rain.toFixed(2)}</td><td>${o.rd}</td><td>${fmt(av(o.hi))}</td><td>${fmt(av(o.lo))}</td><td>${o.sun.toFixed(0)}</td><td>${o.g.toFixed(0)}</td><td>${o.n}</td></tr>`}).join("");}
+
+function ensoEditor(){const ys=Object.keys(rows).map(climYear),now=climYear(localToday()),from=Math.min(now-7,...ys),out=[];
+  for(let y=now;y>=from;y--){const v=ensoOf(y);out.push(`<label>${y}–${String(y+1).slice(2)}<select data-y="${y}">${["El Niño","La Niña","Neutral"].map(o=>`<option${o===v?" selected":""}>${o}</option>`).join("")}</select></label>`)}
+  $("enso").innerHTML=out.join("");}
+
+function render(){header();finding();seasonChart();moonChart();table();ensoEditor()}
+
+function parseCSV(text){const lines=text.trim().split(/\r?\n/),h=lines.shift().split(",").map(s=>s.trim());
+  if(!h.includes("date")||!h.includes("rain_in"))throw new Error("This doesn't look like station_daily.csv (needs date and rain_in columns).");
+  const out={};for(const l of lines){const c=l.split(","),r={};h.forEach((k,i)=>r[k]=(c[i]??"").trim());if(/^\d{4}-\d{2}-\d{2}$/.test(r.date))out[r.date]=r}return out}
+
+$("metric").addEventListener("change",moonChart);
+$("enso").addEventListener("change",e=>{const y=e.target.dataset.y;if(!y)return;ensoOver[y]=e.target.value;try{localStorage.setItem("ensoOver",JSON.stringify(ensoOver))}catch(err){}render()});
+try{ensoOver=JSON.parse(localStorage.getItem("ensoOver")||"{}")||{}}catch(e){ensoOver={}}
+const rs=new ResizeObserver(()=>{seasonChart();moonChart()});rs.observe($("seasonsvg"));rs.observe($("moonsvg"));
+render();
+
+(async()=>{const st=$("status");try{const r=await fetch("station_daily.csv?v="+Date.now(),{cache:"no-store"});
+  if(!r.ok)throw new Error(r.status===404?"no data yet — the first nightly run hasn't happened":"HTTP "+r.status);
+  rows=parseCSV(await r.text());const ds=Object.keys(rows).sort();render();
+  st.textContent=ds.length?`${ds.length} days on record, ${ds[0]} through ${ds[ds.length-1]}.`:"No days recorded yet.";
+ }catch(e){st.textContent="Couldn't load station data: "+e.message}})();
+}</script>
+</body></html>

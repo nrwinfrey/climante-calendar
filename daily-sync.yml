@@ -1,0 +1,40 @@
+name: Nightly station sync
+
+on:
+  schedule:
+    - cron: "23 10 * * *"   # 12:23 am Hawaii time, every night
+  workflow_dispatch:         # lets you run it by hand once, for the first backfill
+    inputs:
+      days:
+        description: "Days to backfill (leave blank to just catch up)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pull from Ambient Weather
+        env:
+          AMBIENT_API_KEY: ${{ secrets.AMBIENT_API_KEY }}
+          AMBIENT_APP_KEY: ${{ secrets.AMBIENT_APP_KEY }}
+        run: |
+          if [ -n "${{ github.event.inputs.days }}" ]; then
+            python sync/ambient_calendar_sync.py --out docs/station_daily.csv --days "${{ github.event.inputs.days }}"
+          else
+            python sync/ambient_calendar_sync.py --out docs/station_daily.csv
+          fi
+      - name: Save new data
+        run: |
+          git config user.name "station-sync"
+          git config user.email "station-sync@users.noreply.github.com"
+          git add docs/station_daily.csv
+          git diff --cached --quiet || git commit -m "Station data $(TZ=Pacific/Honolulu date +%F)"
+          git push
